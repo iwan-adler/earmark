@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>earmark</title>
+<style>
+  :root { --bg:#0b0d12; --panel:#141821; --ink:#e8ecf3; --dim:#8a93a6; --accent:#4f8cff; --good:#3ecf8e; --bad:#ff6b6b; }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:880px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { margin:0; font-size:28px; letter-spacing:-.02em } h1 span { color:var(--accent) }
+  .sub { color:var(--dim); margin:4px 0 28px }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center }
+  button { font:inherit; border:0; border-radius:999px; padding:14px 26px; cursor:pointer; background:var(--accent); color:white; font-weight:600 }
+  button.ghost { background:transparent; color:var(--ink); border:1px solid #2a3040 }
+  button:disabled { opacity:.5; cursor:default }
+  #listen.on { background:var(--bad); animation:pulse 1s infinite }
+  @keyframes pulse { 50% { box-shadow:0 0 0 12px rgba(255,107,107,.15) } }
+  .panel { background:var(--panel); border-radius:16px; padding:18px 20px; margin-top:20px }
+  .result h2 { margin:0; font-size:24px } .muted { color:var(--dim) }
+  .stat { display:inline-block; margin-right:22px } .stat b { display:block; font-size:20px }
+  canvas { width:100%; height:240px; display:block; background:#0e1118; border-radius:10px }
+  .cap { font-size:13px; color:var(--dim); margin:8px 0 0 }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px } @media (max-width:700px) { .grid { grid-template-columns:1fr } }
+  #meter { height:6px; border-radius:3px; background:#222837; overflow:hidden; flex:1; min-width:120px } #meter i { display:block; height:100%; width:0; background:var(--good) }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>ear</span>mark</h1>
+  <p class="sub">Hold your phone near a speaker and press Listen. <span id="lib" class="muted"></span></p>
+  <div class="row">
+    <button id="listen">● Listen (7 s)</button>
+    <button id="play" class="ghost">▶ Play a random library song</button>
+    <div id="meter"><i></i></div>
+  </div>
+  <audio id="player" controls style="width:100%; margin-top:14px; display:none"></audio>
+
+  <div class="panel result" id="result"><span class="muted">No recording yet.</span></div>
+
+  <div class="grid">
+    <div class="panel"><canvas id="const"></canvas>
+      <p class="cap">The <b>constellation</b>: the spectrogram peaks of your recording (time →, frequency ↑). This is all earmark keeps. Each nearby pair of peaks becomes a hash.</p></div>
+    <div class="panel"><canvas id="scatter"></canvas>
+      <p class="cap"><b>Why it matched</b>: every hash shared with the winning song, plotted as clip time vs song time. Chance collisions scatter, but a real match forms a <b>diagonal line</b>.</p></div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let stats = null;
+fetch('/api/stats').then(r => r.json()).then(s => { stats = s; $('#lib').textContent = `Library: ${s.songs.toLocaleString()} songs · ${s.hashes.toLocaleString()} hashes · ${s.megabytes} MB`; });
+
+$('#play').onclick = () => {
+  if (!stats) return;
+  const id = Math.floor(Math.random() * stats.songs);
+  const p = $('#player'); p.style.display = 'block'; p.src = `/api/song/${id}.wav`; p.play();
+};
+
+function wav(samples, rate) {
+  const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) v.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+$('#listen').onclick = async () => {
+  const btn = $('#listen');
+  let stream;
+  try {
+    // turn off voice processing: echo cancellation and noise suppression destroy music
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { $('#result').innerHTML = `<span class="muted">Microphone unavailable: ${e.message}. (Browsers only allow the mic on https or localhost.)</span>`; return; }
+  const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = []; let n = 0; const total = ctx.sampleRate * 7;
+  btn.classList.add('on'); btn.disabled = true; btn.textContent = '● Listening…';
+  await new Promise(done => {
+    proc.onaudioprocess = e => {
+      const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); n += d.length;
+      let peak = 0; for (const x of d) peak = Math.max(peak, Math.abs(x));
+      $('#meter i').style.width = Math.min(100, peak * 140) + '%';
+      if (n >= total) done();
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+  });
+  proc.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close();
+  btn.classList.remove('on'); btn.textContent = 'Identifying…'; $('#meter i').style.width = '0';
+  const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const res = await fetch('/api/identify', { method: 'POST', body: wav(all, ctx.sampleRate) }).then(r => r.json());
+  btn.disabled = false; btn.textContent = '● Listen (7 s)';
+  show(res);
+};
+
+function show(r) {
+  const m = r.match;
+  $('#result').innerHTML = m
+    ? `<h2>${m.title}</h2><p class="muted">The clip starts ${m.offset_s.toFixed(1)} s into the song.</p>
+       <span class="stat"><b>${m.score}</b>matching hashes</span><span class="stat"><b>${Math.round(m.confidence * 100)}%</b>confidence</span>
+       <span class="stat"><b>${r.ms} ms</b>search time</span><span class="stat"><b>${r.query_hashes}</b>hashes in clip</span>`
+    : `<h2>No match</h2><p class="muted">Best candidate ${r.matches[0] ? `“${r.matches[0].title}” with ${r.matches[0].score} hashes` : 'none'}: below the threshold. Try a louder or longer recording.</p>`;
+  plot($('#const'), r.constellation.map(([t, f]) => [t, f * 11025 / 1024]), 'time in clip (s)', 'frequency (Hz)', '#4f8cff');
+  plot($('#scatter'), r.plot || [], 'time in clip (s)', 'time in song (s)', '#3ecf8e');
+}
+
+function plot(cv, pts, xl, yl, color) {
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  g.fillStyle = '#0e1118'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#8a93a6'; g.font = '11px system-ui'; g.fillText(yl, 8, 14); g.fillText(xl, W - 100, H - 6);
+  if (!pts.length) { g.fillText('nothing to show', W / 2 - 40, H / 2); return; }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs) + 1e-6, Math.min(...ys), Math.max(...ys) + 1e-6];
+  g.fillStyle = color;
+  for (const [x, y] of pts) g.fillRect(14 + (x - x0) / (x1 - x0) * (W - 28) - 1.5, H - 20 - (y - y0) / (y1 - y0) * (H - 40) - 1.5, 3, 3);
+}
+</script>
+</body>
+</html>

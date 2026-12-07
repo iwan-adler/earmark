@@ -1,0 +1,34 @@
+library: 10000 songs, 55,265,976 hashes, 663 MB
+done 3s / None dB
+done 3s / 10 dB
+done 3s / 5 dB
+done 3s / 0 dB
+done 3s / -5 dB
+done 5s / None dB
+done 5s / 10 dB
+done 5s / 5 dB
+done 5s / 0 dB
+done 5s / -5 dB
+done 10s / None dB
+done 10s / 10 dB
+done 10s / 5 dB
+done 10s / 0 dB
+done 10s / -5 dB
+calibrated rule: score >= 20 and confidence >= 0.4; false matches 1.00%
+unseen best-score percentiles 50/90/99/max: [12.   25.   44.01 62.  ]
+{'length_s': 3, 'snr_db': None, 'top1': 1.0, 'accepted_correct': 1.0}
+{'length_s': 3, 'snr_db': 10, 'top1': 0.9333333333333333, 'accepted_correct': 0.59}
+{'length_s': 3, 'snr_db': 5, 'top1': 0.85, 'accepted_correct': 0.41333333333333333}
+{'length_s': 3, 'snr_db': 0, 'top1': 0.6133333333333333, 'accepted_correct': 0.17}
+{'length_s': 3, 'snr_db': -5, 'top1': 0.28, 'accepted_correct': 0.043333333333333335}
+{'length_s': 5, 'snr_db': None, 'top1': 1.0, 'accepted_correct': 1.0}
+{'length_s': 5, 'snr_db': 10, 'top1': 0.9966666666666667, 'accepted_correct': 0.9433333333333334}
+{'length_s': 5, 'snr_db': 5, 'top1': 0.9866666666666667, 'accepted_correct': 0.8133333333333334}
+{'length_s': 5, 'snr_db': 0, 'top1': 0.8033333333333333, 'accepted_correct': 0.5}
+{'length_s': 5, 'snr_db': -5, 'top1': 0.4, 'accepted_correct': 0.12333333333333334}
+{'length_s': 10, 'snr_db': None, 'top1': 1.0, 'accepted_correct': 1.0}
+{'length_s': 10, 'snr_db': 10, 'top1': 1.0, 'accepted_correct': 1.0}
+{'length_s': 10, 'snr_db': 5, 'top1': 0.9933333333333333, 'accepted_correct': 0.9666666666666667}
+{'length_s': 10, 'snr_db': 0, 'top1': 0.92, 'accepted_correct': 0.7533333333333333}
+{'length_s': 10, 'snr_db': -5, 'top1': 0.4266666666666667, 'accepted_correct': 0.17666666666666667}
+query latency p50 65.3 ms, p99 320.9 ms
